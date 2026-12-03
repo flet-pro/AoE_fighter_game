@@ -2,9 +2,13 @@ extends Node
 
 const KICK = 1
 const BACKSTEP = 2
-const DODGE = 4
+const GUARD = 4
 const PUNCH = 8
 const JUMP = 16
+const CROUCH = 32
+const STICK_CLICK = 64
+const RAW_OK = 16  # stick click bit as the Uno sends it
+const RAW_BUTTONS = 31
 const BUTTONS = 15
 const TIMEOUT_MS = 250
 const MAX_PACKETS_PER_TICK = 64
@@ -35,7 +39,7 @@ func _physics_process(_delta: float) -> void:
 		var packet = receiver.get_packet()
 		if packet.size() != 9 or packet[0] != 1 or packet[8] > 3:
 			continue
-		if packet[4] > BUTTONS or packet[7] > BUTTONS:
+		if packet[4] > RAW_BUTTONS or packet[7] > RAW_BUTTONS:
 			continue
 		var port = receiver.get_packet_port()
 		if port != sender_port:
@@ -58,7 +62,8 @@ func _update_player(player: int, x: int, y: int, buttons: int, connected: bool) 
 	if not ready_players[player]:
 		ready_players[player] = _axis(x) == 0 and _axis(y) == 0 and buttons == 0
 		return
-	var actions = buttons | (JUMP if _axis(y) < 0 else 0)
+	var vertical = _axis(y)
+	var actions = (buttons & BUTTONS) | (STICK_CLICK if buttons & RAW_OK else 0) | (JUMP if vertical < 0 else 0) | (CROUCH if vertical > 0 else 0)
 	directions[player] = _axis(x)
 	pressed_actions[player] |= actions & ~held_actions[player]
 	held_actions[player] = actions
@@ -86,6 +91,9 @@ func horizontal(player: int) -> int:
 
 func just_pressed(player: int, action: int) -> bool:
 	return player in [0, 1] and (pressed_actions[player] & action) != 0
+
+func held(player: int, action: int) -> bool:
+	return player in [0, 1] and (held_actions[player] & action) != 0
 
 func clear_presses() -> void:
 	pressed_actions = [0, 0]

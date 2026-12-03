@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=70 format=2]
+[gd_resource type="SpriteFrames" load_steps=95 format=2]
 
 [ext_resource path="res://assets/characters/black/idle/00.png" type="Texture" id=1]
 [ext_resource path="res://assets/characters/black/idle/01.png" type="Texture" id=2]
@@ -69,6 +69,31 @@
 [ext_resource path="res://assets/characters/black/backstep_retreat/03.png" type="Texture" id=67]
 [ext_resource path="res://assets/characters/black/backstep_retreat/04.png" type="Texture" id=68]
 [ext_resource path="res://assets/characters/black/backstep_retreat/05.png" type="Texture" id=69]
+[ext_resource path="res://assets/characters/black/air_guard/00.png" type="Texture" id=70]
+[ext_resource path="res://assets/characters/black/air_guard/01.png" type="Texture" id=71]
+[ext_resource path="res://assets/characters/black/air_guard/02.png" type="Texture" id=72]
+[ext_resource path="res://assets/characters/black/air_guard/03.png" type="Texture" id=73]
+[ext_resource path="res://assets/characters/black/crouch_block/00.png" type="Texture" id=74]
+[ext_resource path="res://assets/characters/black/crouch_block/01.png" type="Texture" id=75]
+[ext_resource path="res://assets/characters/black/crouch_block/02.png" type="Texture" id=76]
+[ext_resource path="res://assets/characters/black/crouch_block/03.png" type="Texture" id=77]
+[ext_resource path="res://assets/characters/black/crouch_idle/00.png" type="Texture" id=78]
+[ext_resource path="res://assets/characters/black/crouch_idle/01.png" type="Texture" id=79]
+[ext_resource path="res://assets/characters/black/standing_block/00.png" type="Texture" id=80]
+[ext_resource path="res://assets/characters/black/standing_block/01.png" type="Texture" id=81]
+[ext_resource path="res://assets/characters/black/standing_block/02.png" type="Texture" id=82]
+[ext_resource path="res://assets/characters/black/standing_block/03.png" type="Texture" id=83]
+[ext_resource path="res://assets/characters/black/guard_break/00.png" type="Texture" id=84]
+[ext_resource path="res://assets/characters/black/guard_break/01.png" type="Texture" id=85]
+[ext_resource path="res://assets/characters/black/guard_break/02.png" type="Texture" id=86]
+[ext_resource path="res://assets/characters/black/stun/00.png" type="Texture" id=87]
+[ext_resource path="res://assets/characters/black/stun/01.png" type="Texture" id=88]
+[ext_resource path="res://assets/characters/black/stun/02.png" type="Texture" id=89]
+[ext_resource path="res://assets/characters/black/stun/03.png" type="Texture" id=90]
+[ext_resource path="res://assets/characters/black/crouch_move/00.png" type="Texture" id=91]
+[ext_resource path="res://assets/characters/black/crouch_move/01.png" type="Texture" id=92]
+[ext_resource path="res://assets/characters/black/crouch_move/02.png" type="Texture" id=93]
+[ext_resource path="res://assets/characters/black/crouch_move/03.png" type="Texture" id=94]
 
 [resource]
 animations = [ {
@@ -131,4 +156,39 @@ animations = [ {
 "loop": false,
 "name": "straight_punch",
 "speed": 16.0
+}, {
+"frames": [ ExtResource( 70 ), ExtResource( 71 ), ExtResource( 72 ), ExtResource( 73 ) ],
+"loop": false,
+"name": "air_guard",
+"speed": 30.0
+}, {
+"frames": [ ExtResource( 74 ), ExtResource( 75 ), ExtResource( 76 ), ExtResource( 77 ) ],
+"loop": false,
+"name": "crouch_block",
+"speed": 30.0
+}, {
+"frames": [ ExtResource( 78 ), ExtResource( 79 ) ],
+"loop": true,
+"name": "crouch_idle",
+"speed": 6.67
+}, {
+"frames": [ ExtResource( 80 ), ExtResource( 81 ), ExtResource( 82 ), ExtResource( 83 ) ],
+"loop": false,
+"name": "standing_block",
+"speed": 30.0
+}, {
+"frames": [ ExtResource( 84 ), ExtResource( 85 ), ExtResource( 86 ) ],
+"loop": false,
+"name": "guard_break",
+"speed": 8.0
+}, {
+"frames": [ ExtResource( 87 ), ExtResource( 88 ), ExtResource( 89 ), ExtResource( 90 ) ],
+"loop": true,
+"name": "stun",
+"speed": 7.5
+}, {
+"frames": [ ExtResource( 91 ), ExtResource( 92 ), ExtResource( 93 ), ExtResource( 94 ) ],
+"loop": true,
+"name": "crouch_move",
+"speed": 15.0
 } ]

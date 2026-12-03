@@ -17,15 +17,34 @@ logic are implemented.
 
 Punches connect at close range as well as at full reach. The fighter script
 applies punch damage and updates both health bars through a health-change
-signal. Fighters can dodge and play a knockdown animation at
+signal. Fighters can crouch, guard, and play a knockdown animation at
 zero health. The HUD announces which fighter was knocked out and both
 players' controls lock. Once the result appears, press any keyboard key or
 gamepad button to start a fresh round.
 Punches deal 10 damage. Grounded side kicks deal 15 damage and have a
 0.3-second cooldown after the animation ends. Simultaneous finishing
-hits produce a draw. Dodge protects against punches for the entire dodge
-animation and has a 0.4-second cooldown. Jumping protects against kicks until
-the fighter lands.
+hits produce a draw. A crouching fighter can shuffle slowly left or right. Holding down crouches in place, and punches miss a
+crouching fighter. Holding guard blocks hits standing, crouching
+(crouch block), or in the air (air guard). A guarding fighter cannot move on
+the ground or attack.
+
+Each fighter has a blue guard bar and a yellow stamina bar under the health bar.
+The guard bar drains while guard is held (20 per second) and when a punch is
+blocked (25). A kick against a guard is a guard break. A guard that breaks,
+from a kick or an empty bar, plays the guard-break animation and stuns the
+fighter for 1.2 seconds. The broken bar turns grey and the guard cannot be used
+until the bar refills to 30. The guard refills at 12 per second, 0.6 seconds
+after guarding stops. Each backstep costs 35 stamina and needs at least that
+much. Stamina refills at 12 per second, 0.8 seconds after a backstep. The
+backstep cooldown is 0.3 seconds.
+
+Hits, blocks, and guard breaks show an impact burst: orange for a hit, blue for
+a block, and a larger orange burst for a guard break. Stars circle a stunned
+fighter's head. An arcade-style music loop plays throughout. Hits, blocks,
+guard breaks, and evaded attacks (a punch over a crouch or a kick under a jump)
+each have a sound effect, and backsteps play the dodge whoosh. The music and
+sounds are synthesized by `tools/make_audio.py` (requires numpy); run it from
+the project root to regenerate `game/assets/audio/`. Jumping protects against kicks until the fighter lands.
 Fighters briefly recoil after a punch or dip after a side kick. A finishing
 hit plays the knockdown animation.
 Both fighters play a short landing animation when they touch down after a jump.
@@ -63,8 +82,8 @@ python3 -B -m controller.read_serial --port /dev/ttyACM0 --godot
 ```
 
 Let the sticks return to center and release the buttons when connecting.
-Move the stick left or right to walk and push up to jump. A kicks, B backsteps,
-C dodges, and D punches. After a round, either player's A–D buttons can
+Move the stick left or right to walk, push up to jump, and hold down to
+crouch. A kicks, B backsteps, hold C to guard, and D punches. After a round, either player's A–D buttons can
 restart. The bridge treats high stick Y values as up by default. Add
 `--invert-y` for sticks that report low Y values when pushed up.
 The keyboard also works during controller play.
@@ -85,18 +104,25 @@ The keyboard also works during controller play.
    `scenes/FighterTest.tscn` and press **F6** to run that scene.
    On a Mac, the **Fn** key may also be needed. Press **F8** to stop.
 
-**FighterTest is the project's main scene.** Run it rather than Fighter
+**TitleScreen is the project's main scene** and leads into FighterTest. Run
+those rather than Fighter
 alone: the test scene supplies each fighter's input actions and opponent
 reference.
 
+## Title screen
+
+The game opens on a title screen. The match starts when both players push
+their sticks down within 0.5 seconds of each other. Clicking the sticks in
+(OK) works too. On the keyboard, use S and K. A new round after a knockout goes straight back to the arena.
+
 ## Keyboard controls
 
-| Player | Move left / right | Up (jump) | Down | Punch | Kick | Dodge | Backstep |
+| Player | Move left / right | Up (jump) | Down (crouch) | Punch | Kick | Guard (hold) | Backstep |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Black | A / D | W | — | E | R | Q | F |
+| Black | A / D | W | S | E | R | Q | F |
 | Red | J / L | I | K | U | P | O | H |
 
-Down is mapped in the Input Map and awaits gameplay code.
+Hold Down and Guard together for a crouching block.
 
 ## Included files
 

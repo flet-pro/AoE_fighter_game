@@ -48,8 +48,8 @@ def main() -> int:
                         y1 = p1.y if args.invert_y else 255 - p1.y
                         y2 = p2.y if args.invert_y else 255 - p2.y
                         snapshot = bytes((1, packet.sequence,
-                                          p1.x, y1, p1.buttons & 15,
-                                          p2.x, y2, p2.buttons & 15, status))
+                                          p1.x, y1, p1.buttons & 31,
+                                          p2.x, y2, p2.buttons & 31, status))
                         udp.sendto(snapshot, ("127.0.0.1", 42424))
                         continue
                     state = describe_player(packet.p1), describe_player(packet.p2)
