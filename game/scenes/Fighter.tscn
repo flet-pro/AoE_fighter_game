@@ -5,12 +5,13 @@
 [ext_resource path="res://scenes/stun_stars.gd" type="Script" id=3]
 
 [sub_resource type="RectangleShape2D" id=1]
-extents = Vector2( 30, 100 )
+extents = Vector2( 64, 100 )
 
 [sub_resource type="Shader" id=5]
 code = "shader_type canvas_item;
 
 uniform float outline_width = 1.0;
+uniform float flash = 0.0;
 
 void fragment() {
 	vec4 sprite = texture(TEXTURE, UV);
@@ -22,7 +23,7 @@ void fragment() {
 		}
 	}
 	vec3 color = mix(vec3(1.0), sprite.rgb, sprite.a / max(outline, 0.0001));
-	COLOR = vec4(color, outline);
+	COLOR = vec4(mix(color, vec3(1.0, 0.92, 0.55), flash), outline);
 }"
 
 [sub_resource type="ShaderMaterial" id=6]

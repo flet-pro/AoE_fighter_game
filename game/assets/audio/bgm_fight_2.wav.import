@@ -1,0 +1,23 @@
+[remap]
+
+importer="wav"
+type="AudioStreamSample"
+path="res://.import/bgm_fight_2.wav-c32f9bb51f47a8321b29d2c0e3d728b3.sample"
+
+[deps]
+
+source_file="res://assets/audio/bgm_fight_2.wav"
+dest_files=[ "res://.import/bgm_fight_2.wav-c32f9bb51f47a8321b29d2c0e3d728b3.sample" ]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=0

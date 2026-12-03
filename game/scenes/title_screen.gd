@@ -18,6 +18,7 @@ var ready_labels = []
 var prompt: Label
 
 func _ready() -> void:
+	Audio.play_title_music()
 	var background = AnimatedSprite.new()
 	background.frames = BACKGROUND
 	background.position = Vector2(512, 300)

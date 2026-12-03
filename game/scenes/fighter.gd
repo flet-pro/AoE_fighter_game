@@ -11,6 +11,26 @@ signal impact(kind, point)
 const PUNCH_DAMAGE = 10
 const KICK_DAMAGE = 15
 const KICK_COOLDOWN = 0.3
+
+# The one air attack: a kick diving down to the left or right, once per jump.
+const DIVE_MIN_AIR_TIME = 0.2       # no dive this soon after leaving the ground
+const DIVE_DAMAGE = 12
+const DIVE_VELOCITY = Vector2(340, 460)
+const DIVE_BOX_CENTRE = Vector2(70, -15)  # facing right
+const DIVE_BOX_EXTENTS = Vector2(58, 55)
+const DIVE_MISS_RECOVERY = 0.4      # how long a missed landing leaves you open
+const DIVE_HIT_RECOVERY = 0.08
+const AIR_GUARD_DAMAGE = 35.0       # guard drain for a blocked dive kick or uppercut
+
+# Uppercut: up + punch. A rising punch that catches jumpers; punishable on a miss.
+const UPPERCUT_DAMAGE = 16
+const UPPERCUT_VELOCITY = Vector2(60, 750)  # forward, upward
+const UPPERCUT_BOX_CENTRE = Vector2(90, -155)  # facing right
+const UPPERCUT_BOX_EXTENTS = Vector2(60, 95)
+const UPPERCUT_MISS_RECOVERY = 0.4
+const UPPERCUT_HIT_RECOVERY = 0.1
+const UPPERCUT_INPUT_WINDOW = 0.12  # how far apart up and punch may be pressed
+
 const CROUCH_SPEED = 90.0  # matches the crouch_move clip's 12 px per cycle at 2x
 const BACKSTEP_SPEED = 450.0
 const BACKSTEP_COOLDOWN = 0.3
@@ -18,8 +38,8 @@ const GUARD_HOLD_FRAME = 2
 const GUARD_RELEASE_FRAME = 3
 const GUARD_ANIMATIONS = ["standing_block", "crouch_block", "air_guard"]
 
-# Guard meter: drains while held and when a punch is blocked. A blocked kick,
-# or an empty meter, breaks the guard and stuns the fighter.
+# Guard meter: drains while held and when an attack is blocked. A ground kick,
+# or a blocked hit that empties the meter, breaks the guard and stuns.
 const GUARD_MAX = 100.0
 const GUARD_HOLD_DRAIN = 20.0       # per second while guarding (5 s from full)
 const GUARD_PUNCH_DRAIN = 25.0      # per blocked punch
@@ -49,6 +69,14 @@ var jumping = false
 var guarding = false
 var crouching = false
 var reacting_to_hit = false
+var diving = false
+var dive_used = false
+var uppercutting = false
+var air_time = 0.0
+var land_recovery = 0.0
+var air_shape: CollisionShape2D
+var freeze_left = 0
+var flash_left = 0
 var guard_meter = GUARD_MAX
 var guard_broken = false
 var guard_regen_wait = 0.0
@@ -79,13 +107,36 @@ onready var opponent = get_node(opponent_path)
 
 # Called when the node enters the scene tree for the first time.
 func _ready():
+	# Each fighter needs its own material so only the one hit flashes.
+	sprite.material = sprite.material.duplicate()
+	air_shape = CollisionShape2D.new()
+	air_shape.shape = RectangleShape2D.new()
+	air_shape.shape.extents = DIVE_BOX_EXTENTS
+	air_shape.disabled = true
+	$Hitbox.add_child(air_shape)
 	print("READY!", strike_action)
 	pass # Replace with function body.
 
 
 
+# Brief freeze on the contact drawing, with a flash for the fighter who was hit.
+func impact_react(freeze_ticks: int, flash_ticks: int) -> void:
+	freeze_left = freeze_ticks
+	flash_left = flash_ticks
+	sprite.speed_scale = 0.0 if freeze_ticks > 0 else 1.0
+
+func _update_impact_react() -> void:
+	if freeze_left > 0:
+		freeze_left -= 1
+		if freeze_left == 0:
+			sprite.speed_scale = 1.0
+	sprite.material.set_shader_param("flash", 0.85 if flash_left > 0 else 0.0)
+	flash_left = int(max(0, flash_left - 1))
+
 func _physics_process(delta):
+	_update_impact_react()
 	velocity.y+=gravity*delta
+	air_time = 0.0 if is_on_floor() else air_time + delta
 	$StunStars.set_active(stun_time > 0.0 and health > 0 and controls_enabled)
 	if health <= 0:
 		if sprite.animation != "knockdown":
@@ -120,6 +171,21 @@ func _physics_process(delta):
 	if sprite.animation == "backstep_retreat":
 		_move_backstep()
 		return
+	if diving:
+		_update_dive_kick()
+		return
+	if uppercutting:
+		_update_uppercut()
+		return
+	if land_recovery > 0.0:
+		land_recovery = max(0.0, land_recovery - delta)
+		velocity.x = 0
+		_move_body()
+		if land_recovery == 0.0:
+			sprite.play("idle")
+		return
+	if is_on_floor():
+		dive_used = false
 	crouching = not attacking and is_on_floor() and _action_held(down_action, ControllerInput.CROUCH)
 	if not attacking and not guard_broken and _action_held(guard_action, ControllerInput.GUARD):
 		_hold_guard()
@@ -136,7 +202,16 @@ func _physics_process(delta):
 		var backwards = crouch_direction != 0 and (crouch_direction < 0) != sprite.flip_h
 		sprite.play(crouch_animation, backwards)
 		return
-	if not attacking:
+	if _uppercut_input():
+		_start_uppercut()
+		_update_uppercut()
+		return
+	if not attacking and not is_on_floor():
+		if not dive_used and air_time >= DIVE_MIN_AIR_TIME and _action_pressed(kick_action, ControllerInput.KICK):
+			_start_dive_kick()
+			_update_dive_kick()
+			return
+	elif not attacking:
 		if backstep_cooldown == 0.0 and is_on_floor() and stamina >= BACKSTEP_STAMINA_COST and _action_pressed(backstep_action, ControllerInput.BACKSTEP):
 			_set_stamina(stamina - BACKSTEP_STAMINA_COST)
 			Audio.play_sfx("dodge")
@@ -216,7 +291,15 @@ func _hold_guard() -> void:
 	guard_regen_wait = GUARD_REGEN_DELAY
 	_set_guard(guard_meter - GUARD_HOLD_DRAIN * get_physics_process_delta_time())
 	if guard_meter <= 0.0:
-		_break_guard()
+		_exhaust_guard()
+
+# Holding until the meter is empty only drops the guard: no stun. It stays
+# unusable until it has refilled, like a broken guard.
+func _exhaust_guard() -> void:
+	guard_broken = true
+	emit_signal("guard_broken_changed", true)
+	guard_regen_wait = GUARD_REGEN_DELAY
+	_release_guard()
 
 func _release_guard() -> void:
 	guarding = false
@@ -309,7 +392,77 @@ func _start_attack(animation: String, hitbox_shape: CollisionShape2D) -> void:
 	sprite.play(animation)
 
 
+# Up and punch together. Up alone already jumps, so a jump or a punch that has
+# only just begun can still turn into an uppercut.
+func _uppercut_input() -> bool:
+	if not is_on_floor() and (not jumping or air_time > UPPERCUT_INPUT_WINDOW):
+		return false
+	if attacking:
+		var early_punch = sprite.animation == "straight_punch" and sprite.frame < 3
+		return early_punch and _action_pressed(up_action, ControllerInput.JUMP)
+	return _action_held(up_action, ControllerInput.JUMP) and _action_pressed(strike_action, ControllerInput.PUNCH)
+
+func _start_uppercut() -> void:
+	_cancel_attack()
+	uppercutting = true
+	attacking = true
+	hit_this_attack = false
+	dive_used = true
+	jumping = true
+	_face_opponent()
+	var centre = UPPERCUT_BOX_CENTRE
+	air_shape.shape.extents = UPPERCUT_BOX_EXTENTS
+	air_shape.position = Vector2(-centre.x if sprite.flip_h else centre.x, centre.y)
+	velocity.y = -UPPERCUT_VELOCITY.y
+	sprite.play("uppercut")
+	sprite.frame = 0
+
+func _update_uppercut() -> void:
+	velocity.x = -UPPERCUT_VELOCITY.x if sprite.flip_h else UPPERCUT_VELOCITY.x
+	_move_body()
+	if is_on_floor() and velocity.y >= 0:
+		_land_special(UPPERCUT_HIT_RECOVERY if hit_this_attack else UPPERCUT_MISS_RECOVERY)
+		return
+	# Only the way up can hit.
+	air_shape.set_deferred("disabled", velocity.y >= 0)
+
+func _start_dive_kick() -> void:
+	diving = true
+	dive_used = true
+	attacking = true
+	hit_this_attack = false
+	# Dive toward whichever side the stick is held; otherwise at the opponent.
+	var direction = _move_direction()
+	if direction == 0:
+		_face_opponent()
+	else:
+		sprite.flip_h = direction < 0
+	var centre = DIVE_BOX_CENTRE
+	air_shape.shape.extents = DIVE_BOX_EXTENTS
+	air_shape.position = Vector2(-centre.x if sprite.flip_h else centre.x, centre.y)
+	sprite.play("dive_kick")
+	sprite.frame = 0
+
+func _update_dive_kick() -> void:
+	velocity = Vector2(-DIVE_VELOCITY.x if sprite.flip_h else DIVE_VELOCITY.x, DIVE_VELOCITY.y)
+	_move_body()
+	if is_on_floor():
+		_land_special(DIVE_HIT_RECOVERY if hit_this_attack else DIVE_MISS_RECOVERY)
+		return
+	air_shape.set_deferred("disabled", false)
+
+func _land_special(recovery: float) -> void:
+	_cancel_attack()
+	jumping = false
+	velocity.x = 0
+	land_recovery = recovery
+	sprite.play("landing")
+
 func _on_AnimatedSprite_animation_finished():
+	# Dive and uppercut hold their last drawing until touchdown, and the landing
+	# pose holds for the whole recovery.
+	if diving or uppercutting or land_recovery > 0.0:
+		return
 	if sprite.animation == "backstep_retreat":
 		backstep_cooldown = BACKSTEP_COOLDOWN
 	if sprite.animation == "landing" or sprite.animation == "backstep_retreat":
@@ -337,7 +490,11 @@ func _on_Hitbox_area_entered(area):
 	if not controls_enabled or not attacking or area != opponent.get_node("Hurtbox") or hit_this_attack:
 		return
 	hit_this_attack = true
-	if sprite.animation == "side_kick":
+	if diving:
+		emit_signal("attack_landed", opponent, DIVE_DAMAGE, "dive_kick")
+	elif uppercutting:
+		emit_signal("attack_landed", opponent, UPPERCUT_DAMAGE, "uppercut")
+	elif sprite.animation == "side_kick":
 		emit_signal("attack_landed", opponent, KICK_DAMAGE, "kick")
 	else:
 		emit_signal("attack_landed", opponent, PUNCH_DAMAGE, "punch")
@@ -350,6 +507,11 @@ func end_round() -> void:
 
 func _cancel_attack() -> void:
 	attacking = false
+	diving = false
+	uppercutting = false
+	land_recovery = 0.0
+	if air_shape:
+		air_shape.set_deferred("disabled", true)
 	$Hitbox/CollisionShape2D.set_deferred("disabled", true)
 	$Hitbox/KickShape.set_deferred("disabled", true)
 
@@ -357,7 +519,7 @@ func _contact_point(attack_type: String) -> Vector2:
 	var side = sign(opponent.global_position.x - global_position.x)
 	if side == 0:
 		side = -1 if sprite.flip_h else 1
-	var height = -150.0 if attack_type == "punch" else -112.0
+	var height = -112.0 if attack_type == "kick" else -150.0
 	if crouching:
 		height += 40.0
 	return global_position + Vector2(side * 26.0, height)
@@ -367,13 +529,17 @@ func take_damage(amount: int, attack_type: String = "punch") -> void:
 	if attack_type == "kick" and jumping:
 		emit_signal("impact", "evade", point)
 		return
-	if guarding:
-		# Kicks are guard breaks; blocked punches wear the guard down.
+	# The dive kick comes from above: a crouching guard does not stop it.
+	var from_air = attack_type == "dive_kick"
+	if guarding and not (from_air and crouching):
+		# Ground kicks are guard breaks; other blocked attacks wear the guard down.
 		if attack_type == "kick":
 			_break_guard()
 			emit_signal("impact", "guard_break", point)
 		else:
-			_set_guard(guard_meter - GUARD_PUNCH_DRAIN)
+			var heavy = from_air or attack_type == "uppercut"
+			var drain = AIR_GUARD_DAMAGE if heavy else GUARD_PUNCH_DRAIN
+			_set_guard(guard_meter - drain)
 			guard_regen_wait = GUARD_REGEN_DELAY
 			if guard_meter <= 0.0:
 				_break_guard()

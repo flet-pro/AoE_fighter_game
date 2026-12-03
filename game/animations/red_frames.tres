@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=95 format=2]
+[gd_resource type="SpriteFrames" load_steps=112 format=2]
 
 [ext_resource path="res://assets/characters/red/idle/00.png" type="Texture" id=1]
 [ext_resource path="res://assets/characters/red/idle/01.png" type="Texture" id=2]
@@ -95,6 +95,11 @@
 [ext_resource path="res://assets/characters/red/crouch_move/01.png" type="Texture" id=92]
 [ext_resource path="res://assets/characters/red/crouch_move/02.png" type="Texture" id=93]
 [ext_resource path="res://assets/characters/red/crouch_move/03.png" type="Texture" id=94]
+[ext_resource path="res://assets/characters/red/dive_kick/00.png" type="Texture" id=107]
+[ext_resource path="res://assets/characters/red/dive_kick/01.png" type="Texture" id=108]
+[ext_resource path="res://assets/characters/red/uppercut/00.png" type="Texture" id=109]
+[ext_resource path="res://assets/characters/red/uppercut/01.png" type="Texture" id=110]
+[ext_resource path="res://assets/characters/red/uppercut/02.png" type="Texture" id=111]
 
 [resource]
 animations = [ {
@@ -192,4 +197,14 @@ animations = [ {
 "loop": true,
 "name": "crouch_move",
 "speed": 15.0
+}, {
+"frames": [ ExtResource( 107 ), ExtResource( 108 ) ],
+"loop": false,
+"name": "dive_kick",
+"speed": 20.0
+}, {
+"frames": [ ExtResource( 109 ), ExtResource( 110 ), ExtResource( 111 ) ],
+"loop": false,
+"name": "uppercut",
+"speed": 14.0
 } ]
