@@ -50,6 +50,23 @@ const GUARD_REGEN_DELAY = 0.6       # seconds after guarding before regen starts
 const GUARD_BREAK_STUN = 1.2        # seconds the fighter cannot act
 const GUARD_RESTORE_LEVEL = 30.0    # a broken guard is usable again from here
 
+# Hit recovery, modelled on Street Fighter: a fixed hitstun per attack, pushback
+# so strings drift out of range, scaled combo damage, and a knockdown that ends
+# the combo with an invulnerable get-up.
+const HITSTUN = {"punch": 0.27, "kick": 0.33, "dive_kick": 0.33}
+const PUSHBACK = {"punch": 420.0, "kick": 620.0, "dive_kick": 420.0, "uppercut": 500.0}
+const BLOCK_PUSHBACK = 330.0
+const PUSHBACK_DECAY = 0.85         # per tick
+const COMBO_SCALING = [1.0, 0.8, 0.6]
+const COMBO_LIMIT = 3               # this hit knocks down
+const COMBO_DROP_TIME = 0.45        # a hit this soon after hitstun continues the combo
+const HIT_PROTECTION = 0.1          # invulnerable just after hitstun ends
+const DOWN_TIME = 0.8               # falling and lying
+const GETUP_TIME = 0.2
+const WAKEUP_PROTECTION = 0.2       # invulnerable just after standing up
+const INPUT_BUFFER = 0.15           # a press this early still comes out
+const BUFFERED = [ControllerInput.PUNCH, ControllerInput.KICK, ControllerInput.BACKSTEP, ControllerInput.JUMP]
+
 # Stamina: every backstep costs some; it refills slowly.
 const STAMINA_MAX = 100.0
 const BACKSTEP_STAMINA_COST = 35.0
@@ -77,6 +94,14 @@ var uppercutting = false
 var air_time = 0.0
 var uppercut_time = 0.0
 var jump_wait = 0.0
+var hitstun_time = 0.0
+var down_time = 0.0
+var getup_time = 0.0
+var protection_time = 0.0
+var combo_hits = 0
+var combo_time = 0.0
+var knock = 0.0
+var buffer = {}
 var land_recovery = 0.0
 var air_shape: CollisionShape2D
 var freeze_left = 0
@@ -139,6 +164,11 @@ func _update_impact_react() -> void:
 
 func _physics_process(delta):
 	_update_impact_react()
+	_read_buffer(delta)
+	# Hitstop: both fighters hold completely still, timers included.
+	if freeze_left > 0:
+		return
+	_update_protection(delta)
 	velocity.y+=gravity*delta
 	air_time = 0.0 if is_on_floor() else air_time + delta
 	$StunStars.set_active(stun_time > 0.0 and health > 0 and controls_enabled)
@@ -158,12 +188,20 @@ func _physics_process(delta):
 	stun_time = max(0.0, stun_time - delta)
 	_regen_guard(delta)
 	_regen_stamina(delta)
+	if down_time > 0.0 or getup_time > 0.0:
+		_update_knockdown(delta)
+		return
 	if reacting_to_hit:
 		velocity.x = 0
 		_move_body()
 		if is_on_floor():
 			jumping = false
-		return
+		hitstun_time = max(0.0, hitstun_time - delta)
+		if hitstun_time > 0.0:
+			return
+		reacting_to_hit = false
+		protection_time = HIT_PROTECTION
+		sprite.play("idle")
 	if stun_time > 0.0:
 		velocity.x = 0
 		_move_body()
@@ -210,6 +248,8 @@ func _physics_process(delta):
 		_start_uppercut()
 		_update_uppercut(delta)
 		return
+	if not is_on_floor() and air_time < DIVE_MIN_AIR_TIME:
+		buffer.erase(ControllerInput.KICK)
 	if not attacking and not is_on_floor():
 		if not dive_used and air_time >= DIVE_MIN_AIR_TIME and _action_pressed(kick_action, ControllerInput.KICK):
 			_start_dive_kick()
@@ -222,6 +262,7 @@ func _physics_process(delta):
 			stamina_regen_wait = STAMINA_REGEN_DELAY
 			sprite.flip_h = opponent.global_position.x < global_position.x
 			sprite.play("backstep_retreat")
+			buffer.clear()
 			_move_backstep()
 			return
 		if _action_pressed(strike_action, ControllerInput.PUNCH):
@@ -235,6 +276,7 @@ func _physics_process(delta):
 			velocity.y=-jump_speed
 	elif is_on_floor() and _action_pressed(up_action, ControllerInput.JUMP) and !attacking:
 		jump_wait = UPPERCUT_INPUT_WINDOW
+		buffer.erase(ControllerInput.JUMP)
 
 	var direction = _move_direction()
 	velocity.x=direction*move_speed
@@ -262,8 +304,62 @@ func _physics_process(delta):
 	$Hitbox/CollisionShape2D.set_deferred("disabled", not punch_is_active)
 	$Hitbox/KickShape.set_deferred("disabled", not kick_is_active)
 
-func _action_pressed(keyboard_action: String, controller_action: int) -> bool:
-	return Input.is_action_just_pressed(keyboard_action) or ControllerInput.just_pressed(controller_player, controller_action)
+func _action_pressed(_keyboard_action: String, controller_action: int) -> bool:
+	return buffer.get(controller_action, 0.0) > 0.0
+
+# Remember presses briefly, so one made during hitstop, hitstun or the end of a
+# move comes out on the first free frame instead of being lost.
+func _read_buffer(delta: float) -> void:
+	var keys = [strike_action, kick_action, backstep_action, up_action]
+	for index in range(BUFFERED.size()):
+		var action = BUFFERED[index]
+		if Input.is_action_just_pressed(keys[index]) or ControllerInput.just_pressed(controller_player, action):
+			buffer[action] = INPUT_BUFFER
+		elif freeze_left == 0 and buffer.has(action):
+			buffer[action] -= delta
+			if buffer[action] <= 0.0:
+				buffer.erase(action)
+
+func _update_protection(delta: float) -> void:
+	protection_time = max(0.0, protection_time - delta)
+	combo_time = max(0.0, combo_time - delta)
+	if combo_time == 0.0:
+		combo_hits = 0
+	var safe = health > 0 and (protection_time > 0.0 or down_time > 0.0 or getup_time > 0.0)
+	# Blink while attacks pass through.
+	sprite.self_modulate.a = 0.45 if safe and Engine.get_physics_frames() % 8 < 4 else 1.0
+
+func is_invulnerable() -> bool:
+	return protection_time > 0.0 or down_time > 0.0 or getup_time > 0.0
+
+func _knock_down() -> void:
+	_cancel_attack()
+	guarding = false
+	crouching = false
+	reacting_to_hit = false
+	hitstun_time = 0.0
+	stun_time = 0.0
+	combo_hits = 0
+	combo_time = 0.0
+	down_time = DOWN_TIME
+	sprite.play("knockdown")
+	sprite.frame = 0
+
+func _update_knockdown(delta: float) -> void:
+	velocity.x = 0
+	_move_body()
+	if is_on_floor():
+		jumping = false
+	if down_time > 0.0:
+		down_time = max(0.0, down_time - delta)
+		if down_time == 0.0:
+			getup_time = GETUP_TIME
+			sprite.play("crouch_idle")
+		return
+	getup_time = max(0.0, getup_time - delta)
+	if getup_time == 0.0:
+		protection_time = WAKEUP_PROTECTION
+		sprite.play("idle")
 
 func _action_held(keyboard_action: String, controller_action: int) -> bool:
 	return Input.is_action_pressed(keyboard_action) or ControllerInput.held(controller_player, controller_action)
@@ -354,6 +450,7 @@ func _break_guard() -> void:
 	guard_regen_wait = 0.0
 	stun_time = GUARD_BREAK_STUN
 	reacting_to_hit = false
+	hitstun_time = 0.0
 	_cancel_attack()
 	if sprite.animation == "backstep_retreat":
 		backstep_cooldown = BACKSTEP_COOLDOWN
@@ -362,6 +459,16 @@ func _break_guard() -> void:
 	sprite.frame = 0
 
 func _move_body() -> void:
+	var pushed = knock
+	velocity.x += pushed
+	knock = knock * PUSHBACK_DECAY if abs(knock) > 10.0 else 0.0
+	_slide_body()
+	# Pinned against a wall: the attacker slides away instead.
+	if pushed != 0.0 and is_on_wall() and is_instance_valid(opponent):
+		opponent.knock = -pushed
+		knock = 0.0
+
+func _slide_body() -> void:
 	if not is_instance_valid(opponent):
 		velocity = move_and_slide(velocity, Vector2.UP)
 		return
@@ -393,6 +500,7 @@ func _move_backstep() -> void:
 	_move_body()
 
 func _start_attack(animation: String, hitbox_shape: CollisionShape2D) -> void:
+	buffer.clear()
 	attacking = true
 	hit_this_attack = false
 	sprite.flip_h = opponent.global_position.x < global_position.x
@@ -413,6 +521,7 @@ func _uppercut_input() -> bool:
 	return up and _action_pressed(strike_action, ControllerInput.PUNCH)
 
 func _start_uppercut() -> void:
+	buffer.clear()
 	_cancel_attack()
 	uppercutting = true
 	attacking = true
@@ -435,6 +544,7 @@ func _update_uppercut(delta: float) -> void:
 	air_shape.set_deferred("disabled", uppercut_time < UPPERCUT_HIT_START)
 
 func _start_dive_kick() -> void:
+	buffer.clear()
 	diving = true
 	dive_used = true
 	attacking = true
@@ -483,9 +593,8 @@ func _on_AnimatedSprite_animation_finished():
 	if sprite.animation == "guard_break":
 		sprite.play("stun" if stun_time > 0.0 else "idle")
 		return
-	if reacting_to_hit:
-		reacting_to_hit = false
-		sprite.play("idle")
+	# Hit reactions and knockdowns end on their own timers.
+	if reacting_to_hit or down_time > 0.0 or getup_time > 0.0:
 		return
 	if sprite.animation == "side_kick":
 		kick_cooldown = KICK_COOLDOWN
@@ -510,6 +619,11 @@ func _on_Hitbox_area_entered(area):
 func end_round() -> void:
 	controls_enabled = false
 	_cancel_attack()
+	knock = 0.0
+	down_time = 0.0
+	getup_time = 0.0
+	protection_time = 0.0
+	sprite.self_modulate.a = 1.0
 	if health == 0:
 		reacting_to_hit = false
 
@@ -534,12 +648,17 @@ func _contact_point(attack_type: String) -> Vector2:
 	return global_position + Vector2(side * 26.0, height)
 
 func take_damage(amount: int, attack_type: String = "punch") -> void:
+	if is_invulnerable():
+		return
 	var point = _contact_point(attack_type)
 	if attack_type == "kick" and jumping:
 		emit_signal("impact", "evade", point)
 		return
 	# The dive kick comes from above: a crouching guard does not stop it.
 	var from_air = attack_type == "dive_kick"
+	var away = sign(global_position.x - opponent.global_position.x)
+	if away == 0:
+		away = 1.0 if sprite.flip_h else -1.0
 	if guarding and not (from_air and crouching):
 		# Ground kicks are guard breaks; other blocked attacks wear the guard down.
 		if attack_type == "kick":
@@ -554,6 +673,7 @@ func take_damage(amount: int, attack_type: String = "punch") -> void:
 				_break_guard()
 				emit_signal("impact", "guard_break", point)
 			else:
+				knock = away * BLOCK_PUSHBACK
 				emit_signal("impact", "block", point)
 		return
 	if attack_type == "punch" and crouching:
@@ -561,7 +681,8 @@ func take_damage(amount: int, attack_type: String = "punch") -> void:
 		return
 	emit_signal("impact", "hit", point)
 	var previous_health = health
-	health = max(0, health - amount)
+	combo_hits = int(min(combo_hits + 1, COMBO_LIMIT))
+	health = int(max(0, health - round(amount * COMBO_SCALING[combo_hits - 1])))
 	if health != previous_health:
 		emit_signal("health_changed", health)
 		print(name, " health: ", health)
@@ -569,7 +690,11 @@ func take_damage(amount: int, attack_type: String = "punch") -> void:
 			emit_signal("knocked_out", name)
 			print(name, " was knocked out")
 		else:
-			_start_hit_reaction(attack_type)
+			knock = away * PUSHBACK[attack_type]
+			if attack_type == "uppercut" or combo_hits >= COMBO_LIMIT:
+				_knock_down()
+			else:
+				_start_hit_reaction(attack_type)
 
 func _start_hit_reaction(attack_type: String) -> void:
 	if sprite.animation == "backstep_retreat":
@@ -580,5 +705,7 @@ func _start_hit_reaction(attack_type: String) -> void:
 	guarding = false
 	crouching = false
 	reacting_to_hit = true
+	hitstun_time = HITSTUN[attack_type]
+	combo_time = hitstun_time + COMBO_DROP_TIME
 	sprite.play("light_hit_mid" if attack_type == "kick" else "light_hit_high")
 	sprite.frame = 0

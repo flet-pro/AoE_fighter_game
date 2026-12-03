@@ -63,8 +63,17 @@ you open for 0.4 s, a connected one for 0.08 s. A standing or air guard blocks
 it and loses 35 guard; crouching, even while guarding, does not stop it. Punch
 does nothing in the air.
 
-Fighters briefly recoil after a punch or dip after a side kick. A finishing
-hit plays the knockdown animation.
+### Hit recovery
+
+A punch stuns for 0.27 s and a kick or dive kick for 0.33 s, after any hit
+freeze. Hits and blocks push the defender back (the attacker, if the defender is
+against a wall). Hits that follow within 0.45 s of recovering form a combo and
+do 100%, 80% and 60% damage. The third hit, or any uppercut, knocks down. A
+knocked-down fighter blinks and cannot be hit until shortly after standing.
+There is also 0.1 s of protection after normal hitstun. A button pressed up to
+0.15 s early still comes out.
+
+A finishing hit plays the knockdown animation.
 Both fighters play a short landing animation when they touch down after a jump.
 If one fighter lands on the other, the lower fighter can walk out and the
 upper fighter drops to the arena floor.
