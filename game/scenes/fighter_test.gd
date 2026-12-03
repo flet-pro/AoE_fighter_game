@@ -4,6 +4,7 @@ onready var round_result: Label = $HUD/RoundResult
 
 var pending_hits = {}
 var resolving_hits = false
+var restarting = false
 
 func _on_attack_landed(target, damage: int, attack_type: String) -> void:
 	if pending_hits.empty():
@@ -25,6 +26,7 @@ func _on_fighter_knocked_out(_fighter_name: String) -> void:
 		_show_result()
 
 func _show_result() -> void:
+	ControllerInput.clear_presses()
 	if $BlackFighter.health == 0 and $RedFighter.health == 0:
 		round_result.text = "Draw!"
 	elif $BlackFighter.health == 0:
@@ -35,6 +37,11 @@ func _show_result() -> void:
 	$BlackFighter.end_round()
 	$RedFighter.end_round()
 
+func _physics_process(_delta: float) -> void:
+	if round_result.visible and (ControllerInput.just_pressed(0, ControllerInput.BUTTONS)
+			or ControllerInput.just_pressed(1, ControllerInput.BUTTONS)):
+		_restart_round()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not round_result.visible or not event.is_pressed() or event.is_echo():
 		return
@@ -42,8 +49,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	get_tree().set_input_as_handled()
+	_restart_round()
+
+func _restart_round() -> void:
+	if restarting:
+		return
 	var result = get_tree().reload_current_scene()
 	if result == OK:
-		set_process_unhandled_input(false)
+		restarting = true
+		ControllerInput.clear_presses()
 	else:
 		push_error("Could not restart the round (error %s)." % result)

@@ -1,10 +1,32 @@
-[gd_scene load_steps=7 format=2]
+[gd_scene load_steps=9 format=2]
 
 [ext_resource path="res://animations/black_frames.tres" type="SpriteFrames" id=1]
 [ext_resource path="res://scenes/fighter.gd" type="Script" id=2]
 
 [sub_resource type="RectangleShape2D" id=1]
 extents = Vector2( 30, 100 )
+
+[sub_resource type="Shader" id=5]
+code = "shader_type canvas_item;
+
+uniform float outline_width = 1.0;
+
+void fragment() {
+	vec4 sprite = texture(TEXTURE, UV);
+	vec2 offset = TEXTURE_PIXEL_SIZE * outline_width;
+	float outline = sprite.a;
+	for (int x = -1; x <= 1; x++) {
+		for (int y = -1; y <= 1; y++) {
+			outline = max(outline, texture(TEXTURE, UV + vec2(float(x), float(y)) * offset).a);
+		}
+	}
+	vec3 color = mix(vec3(1.0), sprite.rgb, sprite.a / max(outline, 0.0001));
+	COLOR = vec4(color, outline);
+}"
+
+[sub_resource type="ShaderMaterial" id=6]
+shader = SubResource( 5 )
+shader_param/outline_width = 1.0
 
 [sub_resource type="RectangleShape2D" id=2]
 extents = Vector2( 28, 44 )
@@ -26,6 +48,7 @@ shape = SubResource( 1 )
 scale = Vector2( 2, 2 )
 
 [node name="AnimatedSprite" type="AnimatedSprite" parent="Visuals"]
+material = SubResource( 6 )
 position = Vector2( -1, -80 )
 frames = ExtResource( 1 )
 animation = "straight_punch"

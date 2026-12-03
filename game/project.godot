@@ -13,6 +13,10 @@ config_version=4
 config/name="AOE Fighter Game"
 run/main_scene="res://scenes/FighterTest.tscn"
 
+[autoload]
+
+ControllerInput="*res://controller_input.gd"
+
 [display]
 
 window/stretch/mode="2d"

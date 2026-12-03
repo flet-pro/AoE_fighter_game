@@ -30,6 +30,7 @@ export(String) var right_action = ""
 export(String) var up_action = ""
 export(String) var dodge_action = ""
 export(String) var backstep_action = ""
+export(int, -1, 1) var controller_player = -1
 export(NodePath) var opponent_path
 
 
@@ -76,7 +77,7 @@ func _physics_process(delta):
 	if sprite.animation == "backstep_retreat":
 		_move_backstep()
 		return
-	if Input.is_action_just_pressed(dodge_action) and is_on_floor() and !attacking and !dodging and dodge_cooldown<=0:
+	if _action_pressed(dodge_action, ControllerInput.DODGE) and is_on_floor() and !attacking and !dodging and dodge_cooldown<=0:
 		dodging=true
 		sprite.play("dodge")
 	if dodging:
@@ -84,20 +85,22 @@ func _physics_process(delta):
 		_move_body()
 		return
 	if not attacking:
-		if backstep_cooldown == 0.0 and is_on_floor() and Input.is_action_just_pressed(backstep_action):
+		if backstep_cooldown == 0.0 and is_on_floor() and _action_pressed(backstep_action, ControllerInput.BACKSTEP):
 			sprite.flip_h = opponent.global_position.x < global_position.x
 			sprite.play("backstep_retreat")
 			_move_backstep()
 			return
-		if Input.is_action_just_pressed(strike_action):
+		if _action_pressed(strike_action, ControllerInput.PUNCH):
 			_start_attack("straight_punch", $Hitbox/CollisionShape2D)
-		elif kick_cooldown == 0.0 and is_on_floor() and Input.is_action_just_pressed(kick_action):
+		elif kick_cooldown == 0.0 and is_on_floor() and _action_pressed(kick_action, ControllerInput.KICK):
 			_start_attack("side_kick", $Hitbox/KickShape)
-	if is_on_floor() and Input.is_action_just_pressed(up_action) and !attacking:
+	if is_on_floor() and _action_pressed(up_action, ControllerInput.JUMP) and !attacking:
 		jumping = true
 		velocity.y=-jump_speed
 
 	var direction = Input.get_action_strength(right_action)-Input.get_action_strength(left_action)
+	if direction == 0:
+		direction = ControllerInput.horizontal(controller_player)
 	velocity.x=direction*move_speed
 	_move_body()
 	var grounded = is_on_floor()
@@ -126,6 +129,9 @@ func _physics_process(delta):
 	var kick_is_active = attacking and sprite.animation == "side_kick" and sprite.frame >= 3 and sprite.frame <= 4
 	$Hitbox/CollisionShape2D.set_deferred("disabled", not punch_is_active)
 	$Hitbox/KickShape.set_deferred("disabled", not kick_is_active)
+
+func _action_pressed(keyboard_action: String, controller_action: int) -> bool:
+	return Input.is_action_just_pressed(keyboard_action) or ControllerInput.just_pressed(controller_player, controller_action)
 
 func _move_body() -> void:
 	if not is_instance_valid(opponent):

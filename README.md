@@ -10,6 +10,7 @@ Each player has one joystick and four buttons labeled A, B, C, and D.
 ## Current status
 
 The project contains a two-fighter test arena.
+The arena plays a looping eight-frame background at 1024 × 600.
 Both fighters use the same Fighter scene and script, with different artwork
 and keyboard controls. Movement, jumping, punch animation, and opponent-facing
 logic are implemented.
@@ -33,8 +34,8 @@ upper fighter drops to the arena floor.
 A backstep quickly moves the fighter away from their opponent. The one-second
 cooldown starts when the backstep finishes or a hit interrupts it.
 Countdown and the round timer are still planned. A Python packet reader and
-serial monitor are available for the Arduino controls. Godot input routing is
-the next integration step.
+serial monitor are available for the Arduino controls. The monitor can
+forward controller input to Godot over the local connection.
 Raspberry Pi and physical controller behavior remain unverified.
 
 ## Check the Arduino controller stream
@@ -51,6 +52,22 @@ monitor requires `pyserial` in your Python environment and an Arduino Uno
 running the controller firmware. On the Pi, use the device path assigned to
 the Uno. Move one stick or press one button at a time and check that only the
 corresponding player changes on screen. Press Ctrl+C to exit.
+
+### Play with the Arduino controllers
+
+Start the Godot game and run the monitor with `--godot` from the project root.
+Use the Uno's serial device path in place of `/dev/ttyACM0` on your computer.
+
+```sh
+python3 -B -m controller.read_serial --port /dev/ttyACM0 --godot
+```
+
+Let the sticks return to center and release the buttons when connecting.
+Move the stick left or right to walk and push up to jump. A kicks, B backsteps,
+C dodges, and D punches. After a round, either player's A–D buttons can
+restart. The bridge treats high stick Y values as up by default. Add
+`--invert-y` for sticks that report low Y values when pushed up.
+The keyboard also works during controller play.
 
 ## Download and run
 
