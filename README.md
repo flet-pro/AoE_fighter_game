@@ -109,7 +109,8 @@ The keyboard also works during controller play.
 
 From the project root, `./run_pi.sh` starts the controller bridge and the game
 (`godot3`) fullscreen; closing the game stops the bridge. `./run_pi.sh check`
-only shows controller input. Use `PORT=/dev/ttyUSB0 ./run_pi.sh` for another
+only shows controller input, and `./run_pi.sh rate`
+measures how many packets per second arrive (the firmware aims for 100). Use `PORT=/dev/ttyUSB0 ./run_pi.sh` for another
 serial device.
 
 ## Download and run

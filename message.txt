@@ -1,0 +1,392 @@
+#include <Wire.h>
+#include <SoftwareWire.h>
+
+// ============================================================
+// NULLLAB Mini I2C Joystick Gamepad
+// ============================================================
+
+const uint8_t JOYSTICK_ADDR = 0x5A;
+
+// Player 2 software I2C pins
+const uint8_t P2_SDA = 8;
+const uint8_t P2_SCL = 9;
+
+SoftwareWire player2Wire(P2_SDA, P2_SCL);
+
+// Registers
+const uint8_t REG_X  = 0x10;
+const uint8_t REG_Y  = 0x11;
+
+const uint8_t REG_OK = 0x20;
+const uint8_t REG_C  = 0x21;
+const uint8_t REG_A  = 0x22;
+const uint8_t REG_B  = 0x23;
+const uint8_t REG_D  = 0x24;
+
+// Button event values
+const uint8_t PRESS_DOWN       = 0;
+const uint8_t PRESS_UP         = 1;
+const uint8_t PRESS_REPEAT     = 2;
+const uint8_t SINGLE_CLICK     = 3;
+const uint8_t DOUBLE_CLICK     = 4;
+const uint8_t LONG_PRESS_START = 5;
+const uint8_t LONG_PRESS_HOLD  = 6;
+const uint8_t NONE_PRESS       = 8;
+
+// ============================================================
+// Packet
+// ============================================================
+//
+// Byte 0  = 0xA5
+// Byte 1  = 0x5A
+// Byte 2  = protocol version = 0x01
+// Byte 3  = sequence number
+// Byte 4  = P1 X
+// Byte 5  = P1 Y
+// Byte 6  = P1 buttons
+// Byte 7  = P2 X
+// Byte 8  = P2 Y
+// Byte 9  = P2 buttons
+// Byte 10 = status
+// Byte 11 = XOR checksum of bytes 2-10
+//
+// Button bitfield:
+// bit 0 = A
+// bit 1 = B
+// bit 2 = C
+// bit 3 = D
+// bit 4 = OK
+//
+
+const uint8_t SYNC_1 = 0xA5;
+const uint8_t SYNC_2 = 0x5A;
+const uint8_t PROTOCOL_VERSION = 0x01;
+
+uint8_t sequenceNumber = 0;
+
+// true: the D8/D9 controller is sent as P1 and the A4/A5 controller as P2.
+const bool SWAP_PLAYERS = true;
+
+// 100 Hz = every 10 ms
+const unsigned long PACKET_INTERVAL_US = 10000;
+unsigned long lastPacketTime = 0;
+
+// ============================================================
+// Controller state
+// ============================================================
+
+struct ControllerState {
+  uint8_t x;
+  uint8_t y;
+
+  bool a;
+  bool b;
+  bool c;
+  bool d;
+  bool ok;
+
+  bool connected;
+};
+
+ControllerState p1;
+ControllerState p2;
+
+// ============================================================
+// Hardware I2C read - Player 1
+// ============================================================
+
+bool readRegisterHardware(uint8_t reg, uint8_t &value) {
+  Wire.beginTransmission(JOYSTICK_ADDR);
+  Wire.write(reg);
+
+  if (Wire.endTransmission(false) != 0) {
+    return false;
+  }
+
+  if (Wire.requestFrom(JOYSTICK_ADDR, (uint8_t)1) != 1) {
+    return false;
+  }
+
+  if (Wire.available()) {
+    value = Wire.read();
+    return true;
+  }
+
+  return false;
+}
+
+// ============================================================
+// Software I2C read - Player 2
+// ============================================================
+
+bool readRegisterSoftware(uint8_t reg, uint8_t &value) {
+  player2Wire.beginTransmission(JOYSTICK_ADDR);
+  player2Wire.write(reg);
+
+  if (player2Wire.endTransmission(false) != 0) {
+    return false;
+  }
+
+  if (player2Wire.requestFrom(JOYSTICK_ADDR, (uint8_t)1) != 1) {
+    return false;
+  }
+
+  if (player2Wire.available()) {
+    value = player2Wire.read();
+    return true;
+  }
+
+  return false;
+}
+
+// ============================================================
+// Convert NULLLAB button event into held/not-held state
+// ============================================================
+
+void updateButtonState(uint8_t eventValue, bool &held) {
+  switch (eventValue) {
+
+    case PRESS_DOWN:
+    case PRESS_REPEAT:
+    case LONG_PRESS_START:
+    case LONG_PRESS_HOLD:
+      held = true;
+      break;
+
+    case PRESS_UP:
+    case SINGLE_CLICK:
+    case DOUBLE_CLICK:
+      held = false;
+      break;
+
+    case NONE_PRESS:
+    default:
+      // Preserve previous state
+      break;
+  }
+}
+
+// ============================================================
+// Read Player 1
+// ============================================================
+
+void readPlayer1() {
+  uint8_t value;
+
+  bool success = true;
+
+  if (readRegisterHardware(REG_X, value)) {
+    p1.x = value;
+  } else {
+    success = false;
+  }
+
+  if (readRegisterHardware(REG_Y, value)) {
+    p1.y = value;
+  } else {
+    success = false;
+  }
+
+  if (readRegisterHardware(REG_A, value)) {
+    updateButtonState(value, p1.a);
+  } else {
+    success = false;
+  }
+
+  if (readRegisterHardware(REG_B, value)) {
+    updateButtonState(value, p1.b);
+  } else {
+    success = false;
+  }
+
+  if (readRegisterHardware(REG_C, value)) {
+    updateButtonState(value, p1.c);
+  } else {
+    success = false;
+  }
+
+  if (readRegisterHardware(REG_D, value)) {
+    updateButtonState(value, p1.d);
+  } else {
+    success = false;
+  }
+
+  if (readRegisterHardware(REG_OK, value)) {
+    updateButtonState(value, p1.ok);
+  } else {
+    success = false;
+  }
+
+  p1.connected = success;
+}
+
+// ============================================================
+// Read Player 2
+// ============================================================
+
+void readPlayer2() {
+  uint8_t value;
+
+  bool success = true;
+
+  if (readRegisterSoftware(REG_X, value)) {
+    p2.x = value;
+  } else {
+    success = false;
+  }
+
+  if (readRegisterSoftware(REG_Y, value)) {
+    p2.y = value;
+  } else {
+    success = false;
+  }
+
+  if (readRegisterSoftware(REG_A, value)) {
+    updateButtonState(value, p2.a);
+  } else {
+    success = false;
+  }
+
+  if (readRegisterSoftware(REG_B, value)) {
+    updateButtonState(value, p2.b);
+  } else {
+    success = false;
+  }
+
+  if (readRegisterSoftware(REG_C, value)) {
+    updateButtonState(value, p2.c);
+  } else {
+    success = false;
+  }
+
+  if (readRegisterSoftware(REG_D, value)) {
+    updateButtonState(value, p2.d);
+  } else {
+    success = false;
+  }
+
+  if (readRegisterSoftware(REG_OK, value)) {
+    updateButtonState(value, p2.ok);
+  } else {
+    success = false;
+  }
+
+  p2.connected = success;
+}
+
+// ============================================================
+// Build button bitfield
+// ============================================================
+
+uint8_t buildButtonByte(const ControllerState &controller) {
+  uint8_t buttons = 0;
+
+  if (controller.a)  buttons |= (1 << 0);
+  if (controller.b)  buttons |= (1 << 1);
+  if (controller.c)  buttons |= (1 << 2);
+  if (controller.d)  buttons |= (1 << 3);
+  if (controller.ok) buttons |= (1 << 4);
+
+  return buttons;
+}
+
+// ============================================================
+// Send binary packet
+// ============================================================
+
+void sendPacket() {
+  uint8_t packet[12];
+
+  packet[0] = SYNC_1;
+  packet[1] = SYNC_2;
+
+  packet[2] = PROTOCOL_VERSION;
+  packet[3] = sequenceNumber++;
+
+  const ControllerState &first  = SWAP_PLAYERS ? p2 : p1;
+  const ControllerState &second = SWAP_PLAYERS ? p1 : p2;
+
+  packet[4] = first.x;
+  packet[5] = first.y;
+  packet[6] = buildButtonByte(first);
+
+  packet[7] = second.x;
+  packet[8] = second.y;
+  packet[9] = buildButtonByte(second);
+
+  uint8_t status = 0;
+
+  if (first.connected) {
+    status |= (1 << 0);
+  }
+
+  if (second.connected) {
+    status |= (1 << 1);
+  }
+
+  packet[10] = status;
+
+  // XOR checksum bytes 2 through 10
+  uint8_t checksum = 0;
+
+  for (uint8_t i = 2; i <= 10; i++) {
+    checksum ^= packet[i];
+  }
+
+  packet[11] = checksum;
+
+  // Send raw binary data over USB serial
+  Serial.write(packet, sizeof(packet));
+}
+
+// ============================================================
+// Setup
+// ============================================================
+
+void setup() {
+  Serial.begin(115200);
+
+  // Player 1 hardware I2C
+  Wire.begin();
+
+  // Player 2 software I2C
+  player2Wire.begin();
+
+  // Initialize neutral state
+  p1.x = 128;
+  p1.y = 128;
+  p1.a = false;
+  p1.b = false;
+  p1.c = false;
+  p1.d = false;
+  p1.ok = false;
+  p1.connected = false;
+
+  p2.x = 128;
+  p2.y = 128;
+  p2.a = false;
+  p2.b = false;
+  p2.c = false;
+  p2.d = false;
+  p2.ok = false;
+  p2.connected = false;
+
+  delay(500);
+}
+
+// ============================================================
+// Main loop
+// ============================================================
+
+void loop() {
+  unsigned long now = micros();
+
+  if (now - lastPacketTime >= PACKET_INTERVAL_US) {
+    lastPacketTime = now;
+
+    readPlayer1();
+    readPlayer2();
+
+    sendPacket();
+  }
+}
