@@ -49,8 +49,9 @@ the project root to regenerate `game/assets/audio/`. Jumping protects against ki
 ### Uppercut
 
 Press up and punch together (stick up + D, or W + E for Black, I + U for Red).
-The rising punch does 16 damage, catches jumping opponents and drains 35 guard
-when blocked. A miss leaves you open for 0.4 s on landing.
+You stay on the ground. The upward punch does 16 damage, catches jumping opponents and drains 35 guard
+when blocked. A miss leaves you open for 0.4 s.
+Jumps start 0.08 s after pressing up, to leave room for the punch.
 
 ### Air attacks
 

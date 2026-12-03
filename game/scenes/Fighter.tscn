@@ -29,6 +29,7 @@ void fragment() {
 [sub_resource type="ShaderMaterial" id=6]
 shader = SubResource( 5 )
 shader_param/outline_width = 1.0
+shader_param/flash = 0.0
 
 [sub_resource type="RectangleShape2D" id=2]
 extents = Vector2( 28, 44 )
@@ -58,8 +59,8 @@ playing = true
 
 [node name="StunStars" type="Node2D" parent="."]
 visible = false
-z_index = 5
 position = Vector2( 6, -206 )
+z_index = 5
 script = ExtResource( 3 )
 
 [node name="Hurtbox" type="Area2D" parent="."]

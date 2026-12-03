@@ -22,14 +22,16 @@ const DIVE_MISS_RECOVERY = 0.4      # how long a missed landing leaves you open
 const DIVE_HIT_RECOVERY = 0.08
 const AIR_GUARD_DAMAGE = 35.0       # guard drain for a blocked dive kick or uppercut
 
-# Uppercut: up + punch. A rising punch that catches jumpers; punishable on a miss.
+# Uppercut: up + punch. A standing punch driven upward that catches jumpers.
 const UPPERCUT_DAMAGE = 16
-const UPPERCUT_VELOCITY = Vector2(60, 750)  # forward, upward
+const UPPERCUT_HIT_START = 0.07
+const UPPERCUT_TIME = 0.3           # the fist stays dangerous until then
 const UPPERCUT_BOX_CENTRE = Vector2(90, -155)  # facing right
 const UPPERCUT_BOX_EXTENTS = Vector2(60, 95)
 const UPPERCUT_MISS_RECOVERY = 0.4
 const UPPERCUT_HIT_RECOVERY = 0.1
-const UPPERCUT_INPUT_WINDOW = 0.12  # how far apart up and punch may be pressed
+# A jump waits this long, so up + punch never leaves the ground.
+const UPPERCUT_INPUT_WINDOW = 0.08
 
 const CROUCH_SPEED = 90.0  # matches the crouch_move clip's 12 px per cycle at 2x
 const BACKSTEP_SPEED = 450.0
@@ -73,6 +75,8 @@ var diving = false
 var dive_used = false
 var uppercutting = false
 var air_time = 0.0
+var uppercut_time = 0.0
+var jump_wait = 0.0
 var land_recovery = 0.0
 var air_shape: CollisionShape2D
 var freeze_left = 0
@@ -175,7 +179,7 @@ func _physics_process(delta):
 		_update_dive_kick()
 		return
 	if uppercutting:
-		_update_uppercut()
+		_update_uppercut(delta)
 		return
 	if land_recovery > 0.0:
 		land_recovery = max(0.0, land_recovery - delta)
@@ -204,7 +208,7 @@ func _physics_process(delta):
 		return
 	if _uppercut_input():
 		_start_uppercut()
-		_update_uppercut()
+		_update_uppercut(delta)
 		return
 	if not attacking and not is_on_floor():
 		if not dive_used and air_time >= DIVE_MIN_AIR_TIME and _action_pressed(kick_action, ControllerInput.KICK):
@@ -224,9 +228,13 @@ func _physics_process(delta):
 			_start_attack("straight_punch", $Hitbox/CollisionShape2D)
 		elif kick_cooldown == 0.0 and is_on_floor() and _action_pressed(kick_action, ControllerInput.KICK):
 			_start_attack("side_kick", $Hitbox/KickShape)
-	if is_on_floor() and _action_pressed(up_action, ControllerInput.JUMP) and !attacking:
-		jumping = true
-		velocity.y=-jump_speed
+	if jump_wait > 0.0:
+		jump_wait = max(0.0, jump_wait - delta)
+		if jump_wait == 0.0 and is_on_floor() and not attacking:
+			jumping = true
+			velocity.y=-jump_speed
+	elif is_on_floor() and _action_pressed(up_action, ControllerInput.JUMP) and !attacking:
+		jump_wait = UPPERCUT_INPUT_WINDOW
 
 	var direction = _move_direction()
 	velocity.x=direction*move_speed
@@ -270,6 +278,7 @@ func _face_opponent() -> void:
 	sprite.flip_h = opponent.global_position.x < global_position.x
 
 func _hold_guard() -> void:
+	jump_wait = 0.0
 	var animation = "standing_block"
 	if not is_on_floor():
 		animation = "air_guard"
@@ -392,39 +401,38 @@ func _start_attack(animation: String, hitbox_shape: CollisionShape2D) -> void:
 	sprite.play(animation)
 
 
-# Up and punch together. Up alone already jumps, so a jump or a punch that has
-# only just begun can still turn into an uppercut.
+# Up and punch together, from the ground. A punch that has only just begun can
+# still turn into an uppercut.
 func _uppercut_input() -> bool:
-	if not is_on_floor() and (not jumping or air_time > UPPERCUT_INPUT_WINDOW):
+	if not is_on_floor():
 		return false
 	if attacking:
 		var early_punch = sprite.animation == "straight_punch" and sprite.frame < 3
 		return early_punch and _action_pressed(up_action, ControllerInput.JUMP)
-	return _action_held(up_action, ControllerInput.JUMP) and _action_pressed(strike_action, ControllerInput.PUNCH)
+	var up = jump_wait > 0.0 or _action_held(up_action, ControllerInput.JUMP)
+	return up and _action_pressed(strike_action, ControllerInput.PUNCH)
 
 func _start_uppercut() -> void:
 	_cancel_attack()
 	uppercutting = true
 	attacking = true
 	hit_this_attack = false
-	dive_used = true
-	jumping = true
+	uppercut_time = 0.0
 	_face_opponent()
 	var centre = UPPERCUT_BOX_CENTRE
 	air_shape.shape.extents = UPPERCUT_BOX_EXTENTS
 	air_shape.position = Vector2(-centre.x if sprite.flip_h else centre.x, centre.y)
-	velocity.y = -UPPERCUT_VELOCITY.y
 	sprite.play("uppercut")
 	sprite.frame = 0
 
-func _update_uppercut() -> void:
-	velocity.x = -UPPERCUT_VELOCITY.x if sprite.flip_h else UPPERCUT_VELOCITY.x
+func _update_uppercut(delta: float) -> void:
+	velocity.x = 0
 	_move_body()
-	if is_on_floor() and velocity.y >= 0:
+	uppercut_time += delta
+	if uppercut_time >= UPPERCUT_TIME:
 		_land_special(UPPERCUT_HIT_RECOVERY if hit_this_attack else UPPERCUT_MISS_RECOVERY)
 		return
-	# Only the way up can hit.
-	air_shape.set_deferred("disabled", velocity.y >= 0)
+	air_shape.set_deferred("disabled", uppercut_time < UPPERCUT_HIT_START)
 
 func _start_dive_kick() -> void:
 	diving = true
@@ -448,6 +456,7 @@ func _update_dive_kick() -> void:
 	_move_body()
 	if is_on_floor():
 		_land_special(DIVE_HIT_RECOVERY if hit_this_attack else DIVE_MISS_RECOVERY)
+		sprite.play("landing")
 		return
 	air_shape.set_deferred("disabled", false)
 
@@ -456,7 +465,6 @@ func _land_special(recovery: float) -> void:
 	jumping = false
 	velocity.x = 0
 	land_recovery = recovery
-	sprite.play("landing")
 
 func _on_AnimatedSprite_animation_finished():
 	# Dive and uppercut hold their last drawing until touchdown, and the landing
@@ -509,6 +517,7 @@ func _cancel_attack() -> void:
 	attacking = false
 	diving = false
 	uppercutting = false
+	jump_wait = 0.0
 	land_recovery = 0.0
 	if air_shape:
 		air_shape.set_deferred("disabled", true)

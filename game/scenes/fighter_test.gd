@@ -3,6 +3,7 @@ extends Node2D
 const ImpactEffect = preload("res://scenes/impact_effect.gd")
 const GameOverScreen = preload("res://scenes/game_over_screen.gd")
 const TITLE_SCENE = "res://scenes/TitleScreen.tscn"
+const SHAKE_BORDER = Color(0.79, 0.18, 0.24)  # shows where the shake uncovers the edge
 const VICTORY_SECONDS = 6.0  # how long the winner screen stays up
 const GAME_OVER_DELAY = 1.2  # lets the knockdown play first
 # kind: [attacker and victim freeze ticks, victim flash ticks, shake pixels]
@@ -30,6 +31,7 @@ var victory_left = 0.0
 var shake = 0.0
 
 func _ready() -> void:
+	VisualServer.set_default_clear_color(SHAKE_BORDER)
 	Audio.play_fight_music()
 
 func _on_attack_landed(target, damage: int, attack_type: String) -> void:
@@ -70,6 +72,7 @@ func _update_shake() -> void:
 	shake = shake * 0.8 if shake > 0.5 else 0.0
 
 func _exit_tree() -> void:
+	VisualServer.set_default_clear_color(ProjectSettings.get_setting("rendering/environment/default_clear_color"))
 	get_viewport().canvas_transform = Transform2D()
 
 func _on_fighter_impact(kind: String, point: Vector2) -> void:
