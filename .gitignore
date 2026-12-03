@@ -18,6 +18,8 @@ game/export_presets.cfg
 /GAME_BUILD_GUIDE.md
 /AoE Animation/
 /game/tests/
+/game/scenes/AnimationPreview.gd
+/game/scenes/AnimationPreview.tscn
 
 # Duplicate original artwork archive
 AoE Animation-*.zip

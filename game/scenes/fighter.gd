@@ -1,17 +1,35 @@
 extends KinematicBody2D
+signal attack_landed(target, damage, attack_type)
+signal health_changed(new_health)
+signal knocked_out(fighter_name)
 
+const PUNCH_DAMAGE = 10
+const KICK_DAMAGE = 15
+const KICK_COOLDOWN = 0.3
+const BACKSTEP_SPEED = 450.0
+const BACKSTEP_COOLDOWN = 1.0
 
 # Declare member variables here. Examples:
 # var a = 2
 # var b = "text"
 
 onready var sprite=$Visuals/AnimatedSprite
+onready var body_collision: CollisionShape2D = $BodyCollision
 
+var controls_enabled = true
 var attacking = false
+var health=100;
+var hit_this_attack = false
+var jumping = false
+var dodging =false
+var reacting_to_hit = false
 export(String) var strike_action = ""
+export(String) var kick_action = ""
 export(String) var left_action = ""
 export(String) var right_action = ""
 export(String) var up_action = ""
+export(String) var dodge_action = ""
+export(String) var backstep_action = ""
 export(NodePath) var opponent_path
 
 
@@ -19,6 +37,9 @@ var velocity = Vector2.ZERO
 var gravity = 3000.0
 var move_speed = 300.0
 var jump_speed = 1100.0
+var dodge_cooldown = 0.0
+var kick_cooldown = 0.0
+var backstep_cooldown = 0.0
 
 onready var opponent = get_node(opponent_path)
 
@@ -32,22 +53,66 @@ func _ready():
 
 func _physics_process(delta):
 	velocity.y+=gravity*delta
-	if Input.is_action_just_pressed(strike_action) and !attacking:
-		attacking=true
-		sprite.play("straight_punch")
+	if health <= 0:
+		if sprite.animation != "knockdown":
+			end_round()
+			sprite.play("knockdown")
+		velocity.x = 0
+		_move_body()
+		return
+	if(controls_enabled==false):
+		velocity.x=0
+		_move_body()
+		return
+	dodge_cooldown = max(0.0, dodge_cooldown - delta)
+	kick_cooldown = max(0.0, kick_cooldown - delta)
+	backstep_cooldown = max(0.0, backstep_cooldown - delta)
+	if reacting_to_hit:
+		velocity.x = 0
+		_move_body()
+		if is_on_floor():
+			jumping = false
+		return
+	if sprite.animation == "backstep_retreat":
+		_move_backstep()
+		return
+	if Input.is_action_just_pressed(dodge_action) and is_on_floor() and !attacking and !dodging and dodge_cooldown<=0:
+		dodging=true
+		sprite.play("dodge")
+	if dodging:
+		velocity.x=0
+		_move_body()
+		return
+	if not attacking:
+		if backstep_cooldown == 0.0 and is_on_floor() and Input.is_action_just_pressed(backstep_action):
+			sprite.flip_h = opponent.global_position.x < global_position.x
+			sprite.play("backstep_retreat")
+			_move_backstep()
+			return
+		if Input.is_action_just_pressed(strike_action):
+			_start_attack("straight_punch", $Hitbox/CollisionShape2D)
+		elif kick_cooldown == 0.0 and is_on_floor() and Input.is_action_just_pressed(kick_action):
+			_start_attack("side_kick", $Hitbox/KickShape)
 	if is_on_floor() and Input.is_action_just_pressed(up_action) and !attacking:
+		jumping = true
 		velocity.y=-jump_speed
 
 	var direction = Input.get_action_strength(right_action)-Input.get_action_strength(left_action)
 	velocity.x=direction*move_speed
-	velocity=move_and_slide(velocity,Vector2.UP)
+	_move_body()
+	var grounded = is_on_floor()
+	var landed = grounded and jumping
+	if grounded:
+		jumping = false
 	if !attacking:
-		if !is_on_floor():
+		if landed:
+			sprite.play("landing")
+		elif not grounded:
 			if velocity.y<0:
 				sprite.play("jump_ascent")
 			else:
 				sprite.play("fall_descent")
-		else:
+		elif sprite.animation != "landing":
 			if direction:
 				sprite.play("step_walk")
 			if direction == 0:
@@ -57,11 +122,117 @@ func _physics_process(delta):
 			sprite.flip_h=true
 		else:
 			sprite.flip_h=false
-	
-	
+	var punch_is_active = attacking and sprite.animation == "straight_punch" and sprite.frame >= 3 and sprite.frame <= 5
+	var kick_is_active = attacking and sprite.animation == "side_kick" and sprite.frame >= 3 and sprite.frame <= 4
+	$Hitbox/CollisionShape2D.set_deferred("disabled", not punch_is_active)
+	$Hitbox/KickShape.set_deferred("disabled", not kick_is_active)
+
+func _move_body() -> void:
+	if not is_instance_valid(opponent):
+		velocity = move_and_slide(velocity, Vector2.UP)
+		return
+
+	var other_body: CollisionShape2D = opponent.body_collision
+	var height_to_clear = body_collision.shape.extents.y + other_body.shape.extents.y
+	var vertical_gap = body_collision.global_position.y - other_body.global_position.y
+	# Allow the small overlap introduced by collision recovery in a stack.
+	var stack_height = height_to_clear - 4.0 * get_safe_margin()
+
+	if velocity.x != 0 and velocity.y >= 0 and vertical_gap >= stack_height:
+		# Let the lower fighter move without the upper body blocking the slide.
+		add_collision_exception_with(opponent)
+		velocity = move_and_slide(velocity, Vector2.UP)
+		remove_collision_exception_with(opponent)
+	elif is_on_floor() and vertical_gap <= -stack_height:
+		# Keep the upper fighter from inheriting the opponent's platform motion.
+		var opponent_rid = opponent.get_rid()
+		var state = Physics2DServer.BODY_STATE_LINEAR_VELOCITY
+		var platform_velocity = Physics2DServer.body_get_state(opponent_rid, state)
+		Physics2DServer.body_set_state(opponent_rid, state, Vector2.ZERO)
+		velocity = move_and_slide(velocity, Vector2.UP)
+		Physics2DServer.body_set_state(opponent_rid, state, platform_velocity)
+	else:
+		velocity = move_and_slide(velocity, Vector2.UP)
+
+func _move_backstep() -> void:
+	velocity.x = BACKSTEP_SPEED if sprite.flip_h else -BACKSTEP_SPEED
+	_move_body()
+
+func _start_attack(animation: String, hitbox_shape: CollisionShape2D) -> void:
+	attacking = true
+	hit_this_attack = false
+	sprite.flip_h = opponent.global_position.x < global_position.x
+	var offset = abs(hitbox_shape.position.x)
+	hitbox_shape.position.x = -offset if sprite.flip_h else offset
+	sprite.play(animation)
 
 
 func _on_AnimatedSprite_animation_finished():
-	if sprite.animation=="straight_punch":
+	if sprite.animation == "backstep_retreat":
+		backstep_cooldown = BACKSTEP_COOLDOWN
+	if sprite.animation == "landing" or sprite.animation == "backstep_retreat":
+		sprite.play("idle")
+		return
+	if reacting_to_hit:
+		reacting_to_hit = false
+		sprite.play("idle")
+		return
+	if sprite.animation == "side_kick":
+		kick_cooldown = KICK_COOLDOWN
+	if sprite.animation == "straight_punch" or sprite.animation == "side_kick":
 		attacking=false
 		sprite.play("idle")
+	if sprite.animation=="dodge":
+		dodging=false
+		sprite.play("idle")
+		dodge_cooldown=0.4
+
+
+func _on_Hitbox_area_entered(area):
+	if not controls_enabled or not attacking or area != opponent.get_node("Hurtbox") or hit_this_attack:
+		return
+	hit_this_attack = true
+	if sprite.animation == "side_kick":
+		emit_signal("attack_landed", opponent, KICK_DAMAGE, "kick")
+	else:
+		emit_signal("attack_landed", opponent, PUNCH_DAMAGE, "punch")
+
+func end_round() -> void:
+	controls_enabled = false
+	_cancel_attack()
+	if health == 0:
+		reacting_to_hit = false
+
+func _cancel_attack() -> void:
+	attacking = false
+	$Hitbox/CollisionShape2D.set_deferred("disabled", true)
+	$Hitbox/KickShape.set_deferred("disabled", true)
+
+func take_damage(amount: int, attack_type: String = "punch") -> void:
+	if attack_type == "punch" and dodging:
+		return
+	if attack_type == "kick" and jumping:
+		return
+	var previous_health = health
+	health = max(0, health - amount)
+	if health != previous_health:
+		emit_signal("health_changed", health)
+		print(name, " health: ", health)
+		if health == 0:
+			emit_signal("knocked_out", name)
+			print(name, " was knocked out")
+		else:
+			_start_hit_reaction(attack_type)
+
+func _start_hit_reaction(attack_type: String) -> void:
+	if sprite.animation == "backstep_retreat":
+		backstep_cooldown = BACKSTEP_COOLDOWN
+	if attacking and sprite.animation == "side_kick":
+		kick_cooldown = KICK_COOLDOWN
+	_cancel_attack()
+	if dodging:
+		dodging = false
+		dodge_cooldown = 0.4
+	reacting_to_hit = true
+	sprite.play("light_hit_mid" if attack_type == "kick" else "light_hit_high")
+	sprite.frame = 0

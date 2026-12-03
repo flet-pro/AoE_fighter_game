@@ -1,10 +1,19 @@
-[gd_scene load_steps=4 format=2]
+[gd_scene load_steps=7 format=2]
 
 [ext_resource path="res://animations/black_frames.tres" type="SpriteFrames" id=1]
 [ext_resource path="res://scenes/fighter.gd" type="Script" id=2]
 
 [sub_resource type="RectangleShape2D" id=1]
 extents = Vector2( 30, 100 )
+
+[sub_resource type="RectangleShape2D" id=2]
+extents = Vector2( 28, 44 )
+
+[sub_resource type="RectangleShape2D" id=3]
+extents = Vector2( 90, 14 )
+
+[sub_resource type="RectangleShape2D" id=4]
+extents = Vector2( 64, 14 )
 
 [node name="Fighter" type="KinematicBody2D"]
 script = ExtResource( 2 )
@@ -17,9 +26,32 @@ shape = SubResource( 1 )
 scale = Vector2( 2, 2 )
 
 [node name="AnimatedSprite" type="AnimatedSprite" parent="Visuals"]
-position = Vector2( 0, -80 )
+position = Vector2( -1, -80 )
 frames = ExtResource( 1 )
-animation = "dodge"
+animation = "straight_punch"
 playing = true
 
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+position = Vector2( 0, -128 )
+shape = SubResource( 2 )
+
+[node name="Hitbox" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hitbox"]
+position = Vector2( 106, -116 )
+shape = SubResource( 3 )
+disabled = true
+
+[node name="KickShape" type="CollisionShape2D" parent="Hitbox"]
+position = Vector2( 80, -106 )
+shape = SubResource( 4 )
+disabled = true
+
 [connection signal="animation_finished" from="Visuals/AnimatedSprite" to="." method="_on_AnimatedSprite_animation_finished"]
+[connection signal="area_entered" from="Hitbox" to="." method="_on_Hitbox_area_entered"]

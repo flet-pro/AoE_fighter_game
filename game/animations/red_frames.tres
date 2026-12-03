@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=39 format=2]
+[gd_resource type="SpriteFrames" load_steps=70 format=2]
 
 [ext_resource path="res://assets/characters/red/idle/00.png" type="Texture" id=1]
 [ext_resource path="res://assets/characters/red/idle/01.png" type="Texture" id=2]
@@ -38,6 +38,38 @@
 [ext_resource path="res://assets/characters/red/fall_descent/01.png" type="Texture" id=36]
 [ext_resource path="res://assets/characters/red/jump_ascent/00.png" type="Texture" id=37]
 [ext_resource path="res://assets/characters/red/jump_ascent/01.png" type="Texture" id=38]
+[ext_resource path="res://assets/characters/red/side_kick/00.png" type="Texture" id=39]
+[ext_resource path="res://assets/characters/red/side_kick/01.png" type="Texture" id=40]
+[ext_resource path="res://assets/characters/red/side_kick/02.png" type="Texture" id=41]
+[ext_resource path="res://assets/characters/red/side_kick/03.png" type="Texture" id=42]
+[ext_resource path="res://assets/characters/red/side_kick/04.png" type="Texture" id=43]
+[ext_resource path="res://assets/characters/red/side_kick/05.png" type="Texture" id=44]
+[ext_resource path="res://assets/characters/red/side_kick/06.png" type="Texture" id=45]
+[ext_resource path="res://assets/characters/red/side_kick/07.png" type="Texture" id=46]
+[ext_resource path="res://assets/characters/red/light_hit_high/00.png" type="Texture" id=47]
+[ext_resource path="res://assets/characters/red/light_hit_high/01.png" type="Texture" id=48]
+[ext_resource path="res://assets/characters/red/light_hit_high/02.png" type="Texture" id=49]
+[ext_resource path="res://assets/characters/red/light_hit_high/03.png" type="Texture" id=50]
+[ext_resource path="res://assets/characters/red/light_hit_high/04.png" type="Texture" id=51]
+[ext_resource path="res://assets/characters/red/light_hit_high/05.png" type="Texture" id=52]
+[ext_resource path="res://assets/characters/red/light_hit_high/06.png" type="Texture" id=53]
+[ext_resource path="res://assets/characters/red/light_hit_mid/00.png" type="Texture" id=54]
+[ext_resource path="res://assets/characters/red/light_hit_mid/01.png" type="Texture" id=55]
+[ext_resource path="res://assets/characters/red/light_hit_mid/02.png" type="Texture" id=56]
+[ext_resource path="res://assets/characters/red/light_hit_mid/03.png" type="Texture" id=57]
+[ext_resource path="res://assets/characters/red/light_hit_mid/04.png" type="Texture" id=58]
+[ext_resource path="res://assets/characters/red/light_hit_mid/05.png" type="Texture" id=59]
+[ext_resource path="res://assets/characters/red/landing/00.png" type="Texture" id=60]
+[ext_resource path="res://assets/characters/red/landing/01.png" type="Texture" id=61]
+[ext_resource path="res://assets/characters/red/landing/02.png" type="Texture" id=62]
+[ext_resource path="res://assets/characters/red/landing/03.png" type="Texture" id=63]
+
+[ext_resource path="res://assets/characters/red/backstep_retreat/00.png" type="Texture" id=64]
+[ext_resource path="res://assets/characters/red/backstep_retreat/01.png" type="Texture" id=65]
+[ext_resource path="res://assets/characters/red/backstep_retreat/02.png" type="Texture" id=66]
+[ext_resource path="res://assets/characters/red/backstep_retreat/03.png" type="Texture" id=67]
+[ext_resource path="res://assets/characters/red/backstep_retreat/04.png" type="Texture" id=68]
+[ext_resource path="res://assets/characters/red/backstep_retreat/05.png" type="Texture" id=69]
 
 [resource]
 animations = [ {
@@ -66,6 +98,26 @@ animations = [ {
 "name": "knockdown",
 "speed": 10.0
 }, {
+"frames": [ ExtResource( 60 ), ExtResource( 61 ), ExtResource( 62 ), ExtResource( 63 ) ],
+"loop": false,
+"name": "landing",
+"speed": 20.0
+}, {
+"frames": [ ExtResource( 47 ), ExtResource( 48 ), ExtResource( 49 ), ExtResource( 50 ), ExtResource( 51 ), ExtResource( 52 ), ExtResource( 53 ) ],
+"loop": false,
+"name": "light_hit_high",
+"speed": 30.0
+}, {
+"frames": [ ExtResource( 54 ), ExtResource( 55 ), ExtResource( 56 ), ExtResource( 57 ), ExtResource( 58 ), ExtResource( 59 ) ],
+"loop": false,
+"name": "light_hit_mid",
+"speed": 30.0
+}, {
+"frames": [ ExtResource( 39 ), ExtResource( 40 ), ExtResource( 41 ), ExtResource( 42 ), ExtResource( 43 ), ExtResource( 44 ), ExtResource( 45 ), ExtResource( 46 ) ],
+"loop": false,
+"name": "side_kick",
+"speed": 16.0
+}, {
 "frames": [ ExtResource( 9 ), ExtResource( 10 ), ExtResource( 11 ), ExtResource( 12 ), ExtResource( 13 ), ExtResource( 14 ), ExtResource( 15 ), ExtResource( 16 ) ],
 "loop": true,
 "name": "step_walk",
@@ -75,4 +127,9 @@ animations = [ {
 "loop": false,
 "name": "straight_punch",
 "speed": 16.0
+}, {
+"frames": [ ExtResource( 64 ), ExtResource( 65 ), ExtResource( 66 ), ExtResource( 67 ), ExtResource( 68 ), ExtResource( 69 ) ],
+"loop": false,
+"name": "backstep_retreat",
+"speed": 24.0
 } ]
