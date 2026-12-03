@@ -105,6 +105,13 @@ crouch. A kicks, B backsteps, hold C to guard, and D punches. The game over scre
 `--invert-y` for sticks that report low Y values when pushed up.
 The keyboard also works during controller play.
 
+### Raspberry Pi launch script
+
+From the project root, `./run_pi.sh` starts the controller bridge and the game
+(`godot3`) fullscreen; closing the game stops the bridge. `./run_pi.sh check`
+only shows controller input. Use `PORT=/dev/ttyUSB0 ./run_pi.sh` for another
+serial device.
+
 ## Download and run
 
 1. Use **Code -> Download ZIP** on GitHub and extract the download, or clone:
